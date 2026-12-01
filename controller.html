@@ -390,10 +390,10 @@ code{background:#0A1120;border:1px solid var(--line);border-radius:5px;padding:1
   <div class="f"><label>Sponsor beside the ASL mark — tap one or more</label></div>
   <div class="grid three">
     <button class="b ch on" data-corner="title">Title<small>Take Sports</small></button>
-    <button class="b ch" data-corner="principal">Principal<small>Kalyani Motors</small></button>
+    <button class="b ch on" data-corner="principal">Principal<small>Kalyani Motors</small></button>
     <button class="b ch" data-corner="ground">Ground<small>CMR University</small></button>
   </div>
-  <div class="hint">More than one: they take turns in the corner every 12 seconds. None: ASL mark only.</div>
+  <div class="hint">The ones you pick sit side by side after the ASL mark. None: ASL mark only.</div>
   <div class="f"><label>Add a team crest (optional)</label>
     <select id="bugTeam"></select></div>
 
@@ -1009,7 +1009,7 @@ function restoreLayers(){
 }
 function cornerList(){ return Array.prototype.map.call(document.querySelectorAll('[data-corner].on'),function(b){return b.dataset.corner}) }
 function barOn(k){ var b=document.querySelector('[data-bar="'+k+'"]'); return b&&b.classList.contains('on')?1:0 }
-function bugCmd(on){ return {a:'bug', d:{on:on?1:0, team:$('bugTeam').value, spons:cornerList()}} }
+function bugCmd(on){ return {a:'bug', d:{on:on?1:0, team:$('bugTeam').value, spons:cornerList(), aura:'0'}} }
 function barCmd(on){ return {a:'sponsor', d:{on:on?1:0, principal:barOn('principal'), ground:barOn('ground')}} }
 toggle('tgBug',     bugCmd);
 toggle('tgTitle',   function(on){return {a:'titlebar', d:{on:on?1:0, a:$('tbA').value, b:$('tbB').value, c:$('tbC').value}}});

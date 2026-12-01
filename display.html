@@ -690,11 +690,9 @@ body.dbg #fps{display:block}
 #pwLogo{width:45px;object-fit:contain}
 #titlebar .a{min-width:179px;justify-content:center}
 #ticker .tag{min-width:204px}
-/* corner plaques stacked in one cell: the lockup keeps the widest plaque's width while they take turns */
-#bug .presw{display:grid}
-#bug .presw > .pres{grid-area:1/1;opacity:0;transition:opacity .7s ease}
-#bug .presw > .pres.cur{opacity:1}
-/* partner bar pages: same idea, one cell, cross-fade */
+/* the title bar never wraps when it slides right to clear a long corner lockup */
+#titlebar{width:max-content}
+/* partner bar pages: one cell, cross-fade */
 #sponsor{display:grid;place-content:center;place-items:center}
 #sponsor > .pg{grid-area:1/1;display:flex;align-items:center;justify-content:center;gap:34px;opacity:0;transition:opacity .7s ease}
 #sponsor > .pg.cur{opacity:1}
@@ -1568,16 +1566,17 @@ function buildBug(d){
   d=d||{};
   var h='<div class="m"><img src="'+LOGOS.asl+'" alt="ASL"></div>';
   /* The sponsor plaque rides with the ASL mark, so it is on screen for every second of the
-     broadcast. spons: list of 'title' / 'principal' / 'ground' — more than one take turns.
+     broadcast. spons: list of 'title' / 'principal' / 'ground', shown side by side.
      The older single spon ('auto' | 'title' | 'principal' | '0') is still understood. */
   var list = Array.isArray(d.spons) ? d.spons.slice(0,3) : null;
-  if(!list){ var sp=d.spon||'auto'; if(sp==='auto') sp=LOGOS.title?'title':'principal'; list = sp==='0'?[]:[sp] }
+  if(!list){ var sp=d.spon||'auto'; list = sp==='auto' ? ['title','principal'] : sp==='0' ? [] : [sp] }
   list = list.filter(function(k){ return CORNER[k] && LOGOS[CORNER[k].logo] });
-  if(list.length) h+='<div class="presw">'+list.map(function(k,i){ var c=CORNER[k];
-      return '<div class="pres'+(c.cls?' '+c.cls:'')+(i===0?' cur':'')+'"><b>'+c.label+'</b>'+
-             '<img src="'+LOGOS[c.logo]+'" alt="'+hesc(c.name)+'"></div>' }).join('')+'</div>';
+  /* chosen sponsors sit side by side after the ASL mark (Shiva, 1 Dec: ASL + title + principal together) */
+  h+=list.map(function(k){ var c=CORNER[k];
+      return '<div class="pres'+(c.cls?' '+c.cls:'')+'"><b>'+c.label+'</b>'+
+             '<img src="'+LOGOS[c.logo]+'" alt="'+hesc(c.name)+'"></div>' }).join('');
   if(d.team && TEAMS[d.team]) h+='<div class="m dark"><img src="'+TEAMS[d.team].logo+'" alt=""></div>';
-  if(d.aura!=='0') h+='<div class="m sm"><img src="'+LOGOS.aura+'" alt="Auraclusive"></div>';
+  if(d.aura==='1') h+='<div class="m sm"><img src="'+LOGOS.aura+'" alt="Auraclusive"></div>';
   $('bug').innerHTML=h;
 }
 /* The match title bar is centred, but the corner lockup grows with the sponsor
@@ -1720,7 +1719,10 @@ function handleInner(msg){
     case 'xiOff':  genericHide('xi',460); break;
     case 'drs':    playDRS(d); break;
     case 'drsOff': genericHide('drs',420); break;
-    case 'bug':    if(d.on){ buildBug(d); startRotate('bug',$('bug').querySelectorAll('.presw > .pres'),d.every) } else stopRotate('bug');
+    case 'bug':    if(d.on){ buildBug(d);
+                     /* logo images decode after innerHTML: measure the corner again once they have a size */
+                     Array.prototype.forEach.call($('bug').querySelectorAll('img'),function(im){ if(!im.complete) im.addEventListener('load',placeTop) });
+                     setTimeout(placeTop,80); setTimeout(placeTop,600) }
                    persist.bug=!!d.on; toggleLayer('bug',d.on,520); placeTop(); break;
     case 'titlebar': if(d.on)setTitlebar(d); persist.titlebar=!!d.on; toggleLayer('titlebar',d.on,520); placeTop(); break;
     case 'sponsor':  if(d.on){ buildSponsor(d); startRotate('sponsor',$('sponsor').querySelectorAll('.pg'),d.every) } else stopRotate('sponsor');
