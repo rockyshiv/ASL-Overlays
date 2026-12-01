@@ -601,7 +601,7 @@ function mqttStr(s){var b=enc.encode(s);var o=[b.length>>8&255,b.length&255];for
 function varLen(n){var o=[];do{var b=n%128;n=Math.floor(n/128);if(n>0)b|=128;o.push(b)}while(n>0);return o}
 function pkt(h,body){return new Uint8Array([h].concat(varLen(body.length),body))}
 
-var ws=null,bi=0,alive=false,ping=null,buf=new Uint8Array(0),pid=1,retry=0,brokerName='';
+var ws=null,bi=0,alive=false,ping=null,buf=new Uint8Array(0),pid=1,retry=0,brokerName='',lastIn=0;
 function connect(){
   var url=BROKERS[bi%BROKERS.length];
   brokerName=url.split('//')[1].split(':')[0];
@@ -613,6 +613,7 @@ function connect(){
     ws.send(pkt(0x10, mqttStr('MQTT').concat([4,0x02,0,60]).concat(mqttStr(cid))));
   };
   ws.onmessage=function(ev){
+    lastIn=Date.now();
     try{
       var u=new Uint8Array(ev.data),m=new Uint8Array(buf.length+u.length);
       m.set(buf);m.set(u,buf.length);buf=m;
@@ -630,11 +631,11 @@ function connect(){
       if(buf.length<i+ml)return;
       var type=buf[0]>>4, body=buf.subarray(i,i+ml); buf=buf.slice(i+ml);
       if(type===2){
-        clearTimeout(to);alive=true;retry=0;setStat();
+        clearTimeout(to);alive=true;retry=0;lastIn=Date.now();setStat();
         var id=pid++&0xffff;
         ws.send(pkt(0x82,[id>>8&255,id&255].concat(mqttStr(TOPIC),[0])));
         clearInterval(ping);
-        ping=setInterval(function(){try{ws.send(new Uint8Array([0xC0,0x00]))}catch(e){}},28000);
+        ping=setInterval(function(){try{ws.send(new Uint8Array([0xC0,0x00]))}catch(e){}},15000);
       } else if(type===3){
         var tl=(body[0]<<8)|body[1];
         try{
@@ -651,6 +652,13 @@ function connect(){
   }
 }
 connect();
+setInterval(function(){
+  if(!alive || !ws || Date.now()-lastIn < 45000) return;
+  var w=ws; ws=null; w.onclose=w.onmessage=w.onerror=null;
+  try{ w.close() }catch(e){}
+  alive=false; buf=new Uint8Array(0); clearInterval(ping); setStat();
+  bi++; retry=0; setTimeout(connect,300);
+},5000);
 
 var CID = 'c'+Math.random().toString(36).slice(2,8), seq=0;
 function rawSend(obj){
@@ -987,9 +995,11 @@ $('mmGo').onclick=function(){
 var LAYERS=[];
 function toggle(btnId,build){
   var b=$(btnId), on=false;
-  LAYERS.push({btn:b, build:build});
+  var L={btn:b, build:build, known:false};
+  L.set=function(v){ on=!!v; b.classList.toggle('on',on); b.querySelector('.st').textContent=on?'ON':'OFF' };
+  LAYERS.push(L);
   b.onclick=function(){
-    on=!on;
+    on=!on; L.known=true;
     b.classList.toggle('on',on);
     b.querySelector('.st').textContent=on?'ON':'OFF';
     send(build(on), b.firstChild.textContent.trim()+(on?' on':' off'));
@@ -1002,8 +1012,10 @@ function toggle(btnId,build){
    messages in the same tick. */
 function restoreLayers(){
   var live=LAYERS.filter(function(l){ return l.btn.classList.contains('on') });
-  live.forEach(function(l,i){
-    setTimeout(function(){ rawSend(l.build(true)) }, 120*i);
+  var off=LAYERS.filter(function(l){ return l.known && !l.btn.classList.contains('on') });
+  live.concat(off).forEach(function(l,i){
+    var on=l.btn.classList.contains('on');
+    setTimeout(function(){ rawSend(l.build(on)) }, 120*i);
   });
   if(live.length) flash('Restored '+live.length+' layer'+(live.length===1?'':'s'));
 }
@@ -1051,6 +1063,61 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-corner],[data-bar]
 
 $('pingBtn').onclick=function(){ send({a:'burst',k:'four',d:{sub:'CONNECTION TEST'}},'Test sent') };
 
+
+/* ---------------- fail-safe: the phone remembers what is on air ----------------
+   Phones drop background tabs and lock screens. Reopening the controller used to show every layer
+   OFF while the overlay still had them on — the next tap then did the opposite of what was meant.
+   Kept 12 hours, per room. */
+(function(){
+  var KEY='asl_state_'+ROOM, KEEP=12*3600e3, IDS=['bugTeam','tbA','tbB','tbC','tkTag','tkText','socTx'];
+  function chips(){ return Array.prototype.slice.call(document.querySelectorAll('[data-corner],[data-bar]')) }
+  function ck(b){ return b.dataset.corner ? 'c:'+b.dataset.corner : 'b:'+b.dataset.bar }
+  var last='';
+  function save(){
+    try{
+      var s={layers:{},known:{},chips:{},vals:{}};
+      LAYERS.forEach(function(l){ s.layers[l.btn.id]=l.btn.classList.contains('on')?1:0; if(l.known) s.known[l.btn.id]=1 });
+      chips().forEach(function(b){ s.chips[ck(b)]=b.classList.contains('on')?1:0 });
+      IDS.forEach(function(id){ var e=$(id); if(e) s.vals[id]=e.value });
+      var j=JSON.stringify(s); if(j===last) return; last=j;
+      s.t=Date.now(); localStorage.setItem(KEY, JSON.stringify(s));
+    }catch(e){}
+  }
+  try{
+    var s=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(s && typeof s.t==='number' && Date.now()-s.t<KEEP){
+      IDS.forEach(function(id){ var e=$(id), v=s.vals&&s.vals[id];
+        if(!e || typeof v!=='string') return;
+        if(e.tagName==='SELECT' && !Array.prototype.some.call(e.options,function(o){return o.value===v})) return;
+        e.value=v; });
+      chips().forEach(function(b){ var k=ck(b); if(s.chips && k in s.chips) b.classList.toggle('on',!!s.chips[k]) });
+      var n=0;
+      LAYERS.forEach(function(l){ var id=l.btn.id;
+        if(s.layers && id in s.layers){ l.set(!!s.layers[id]); if(s.layers[id]) n++ }
+        if(s.known && s.known[id]) l.known=true; });
+      if(n) setTimeout(function(){ flash('Remembered '+n+' layer'+(n===1?'':'s')+' on air') }, 600);
+    }
+  }catch(e){}
+  setInterval(save,1500);
+  window.addEventListener('pagehide',save);
+  document.addEventListener('visibilitychange',function(){ if(document.hidden) save() });
+  /* Clear everything leaves these toggles as they are on purpose: the match-day recipe is
+     "Clear everything, reload the overlay" and the always-on layers then come back by themselves. */
+})();
+
+/* keep the phone screen awake while the controller is open (Android Chrome, iOS 16.4+) */
+(function(){
+  var lock=null;
+  function awake(){
+    try{
+      if(lock || !navigator.wakeLock || document.visibilityState!=='visible') return;
+      navigator.wakeLock.request('screen').then(function(l){ lock=l; l.addEventListener('release',function(){ lock=null }) }).catch(function(){});
+    }catch(e){}
+  }
+  document.addEventListener('click',awake,true);
+  document.addEventListener('visibilitychange',awake);
+  awake();
+})();
 /* keep iOS from bouncing the whole page */
 document.addEventListener('touchmove',function(e){ if(e.scale&&e.scale!==1) e.preventDefault() },{passive:false});
 })();
