@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#04070F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ASL 3 — Overlay Controller</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#04070F; --panel:#0C1526; --panel2:#111C33; --line:#1E2C48;
+  --ink:#F2F6FF; --dim:#8FA3C4;
+  --or:#0A97DE; --am:#3FD0D9; --rd:#E01B24; --gn:#12B76A; --cy:#31C7F5; --pu:#7A5CFF;
+}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--ink);
+  font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
+  padding:0 0 env(safe-area-inset-bottom);overscroll-behavior:none;
+}
+
+/* ---------- header ---------- */
+header{
+  position:sticky;top:0;z-index:20;background:rgba(4,7,15,.96);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--line);
+  padding:calc(7px + env(safe-area-inset-top)) 12px 8px;
+}
+.hrow{display:flex;align-items:center;gap:10px}
+.brand{font-weight:800;letter-spacing:.06em;font-size:15px;
+  background:linear-gradient(100deg,var(--or),var(--am));-webkit-background-clip:text;background-clip:text;color:transparent}
+.stat{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+.dot{width:9px;height:9px;border-radius:50%;background:#5A6B88;flex:none;transition:background .3s}
+.dot.ok{background:var(--gn);box-shadow:0 0 10px var(--gn)}
+.dot.warn{background:var(--am)}
+
+/* ---------- tabs ---------- */
+nav{display:flex;gap:5px;overflow-x:auto;margin-top:8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+nav::-webkit-scrollbar{display:none}
+nav button{
+  flex:none;background:var(--panel);color:var(--dim);border:1px solid var(--line);
+  border-radius:9px;padding:7px 11px;font-size:12.5px;font-weight:700;letter-spacing:.02em;
+  white-space:nowrap;cursor:pointer;transition:.15s
+}
+nav button.sel{background:linear-gradient(100deg,var(--or),var(--am));color:#08111f;border-color:transparent}
+
+/* ---------- layout ---------- */
+main{padding:8px 10px 22px;max-width:900px;margin:0 auto}
+.pane{display:none}.pane.sel{display:block}
+h3{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:8px 0 3px;font-weight:800}
+h3:first-child{margin-top:2px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));gap:4px}
+.grid.two{grid-template-columns:1fr 1fr}
+
+/* ---------- buttons ---------- */
+.b{
+  position:relative;border:1px solid var(--line);background:var(--panel);
+  color:var(--ink);border-radius:11px;padding:8px 5px;font-size:13px;font-weight:800;
+  letter-spacing:.05em;text-transform:uppercase;cursor:pointer;text-align:center;
+  transition:transform .08s,filter .15s;min-height:46px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.15;
+}
+.b small{font-size:9.5px;font-weight:600;letter-spacing:.04em;color:var(--dim);text-transform:uppercase;line-height:1.1}
+.b:active{transform:scale(.955);filter:brightness(1.25)}
+.b.big{font-size:18px;min-height:56px}
+.b.or{background:linear-gradient(140deg,#0A8FD6,#3FB8F0);color:#04121c;border-color:transparent}
+.b.or small{color:rgba(4,18,28,.75)}
+.b.pend{opacity:.45}
+.b.rd{background:linear-gradient(140deg,#E01B24,#FF6A13);color:#fff;border-color:transparent}
+.b.rd small{color:rgba(255,255,255,.8)}
+.b.gn{background:linear-gradient(140deg,#0E9C5B,#12B76A);color:#fff;border-color:transparent}
+.b.gn small{color:rgba(255,255,255,.8)}
+.b.am{background:linear-gradient(140deg,#E8A00F,#FFC85A);color:#0a0f1c;border-color:transparent}
+.b.am small{color:rgba(10,15,28,.7)}
+.b.cy{background:linear-gradient(140deg,#1B9FD0,#4FD4FA);color:#04121a;border-color:transparent}
+.b.cy small{color:rgba(4,18,26,.7)}
+.b.pu{background:linear-gradient(140deg,#6444E8,#9B87FF);color:#fff;border-color:transparent}
+.b.pu small{color:rgba(255,255,255,.8)}
+.b.gh{background:var(--panel2)}
+.b.off{background:#16101A;border-color:#3A2030;color:#FF9AA2}
+
+/* toggle state */
+.b.tg{justify-content:center}
+.b.tg.on{background:linear-gradient(140deg,#0E9C5B,#12B76A);color:#fff;border-color:transparent}
+.b.tg.on small{color:rgba(255,255,255,.85)}
+.b.tg .st{font-size:9.5px;letter-spacing:.1em;color:var(--dim)}
+.b.tg.on .st{color:rgba(255,255,255,.9)}
+
+/* ---------- fields ---------- */
+.f{margin-bottom:7px}
+/* squad picker: tap to put a player in the eleven, tap again to take them out */
+.squad{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:4px 0 8px}
+.pl{position:relative;border:1px solid var(--line);background:var(--panel);color:var(--dim);
+  border-radius:9px;padding:8px 8px 8px 30px;font-size:12.5px;font-weight:700;text-align:left;
+  min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;overflow:hidden;
+  font-family:inherit;letter-spacing:.01em}
+.pl.on{background:linear-gradient(140deg,#0E9C5B,#12B76A);color:#fff;border-color:transparent}
+.pl .no{position:absolute;left:7px;font-size:11px;font-weight:800;opacity:.9;font-variant-numeric:tabular-nums}
+.pl .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .rl{margin-left:auto;font-size:9px;letter-spacing:.09em;opacity:.85;flex:none}
+.xicount{font-size:11px;letter-spacing:.1em;color:var(--dim);font-weight:800;text-transform:uppercase;
+  display:flex;justify-content:space-between;align-items:center;margin:2px 2px 0}
+.xicount b{color:var(--am)}
+.xicount.full b{color:var(--gn)}
+.minilbl{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--dim);margin:0 0 3px;font-weight:800}
+.f label{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:3px;font-weight:800}
+input,select,textarea{
+  width:100%;background:var(--panel);border:1px solid var(--line);color:var(--ink);
+  border-radius:10px;padding:9px 11px;font-size:16px;font-family:inherit;outline:none;
+  min-height:44px  /* the same thumb-target floor the buttons use */
+}
+input:focus,select,textarea:focus{border-color:var(--or)}
+textarea{min-height:66px;resize:vertical;line-height:1.4}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+@media(max-width:600px){.row2,.row3{grid-template-columns:1fr}}
+
+/* team picker */
+.teams{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.tb{border:2px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 7px;min-height:44px;
+  font-size:12.5px;font-weight:800;letter-spacing:.04em;color:var(--dim);cursor:pointer;text-align:center;
+  display:flex;align-items:center;justify-content:center;gap:6px;text-transform:uppercase}
+.tb i{width:12px;height:12px;border-radius:3px;flex:none;display:block}
+.tb.sel{color:#fff;background:var(--panel2)}
+
+.note{font-size:11.5px;color:var(--dim);line-height:1.42;background:var(--panel);
+  border:1px solid var(--line);border-left:3px solid var(--or);border-radius:9px;padding:7px 10px;margin:8px 0}
+.note b{color:var(--ink)}
+/* Guidance that does not need a box. On the Live tab the boxed notes were
+   pushing the player tag off the bottom of a phone screen, which is the one
+   thing on that tab you reach for between deliveries. */
+.hint{font-size:10.5px;color:var(--dim);line-height:1.35;margin:4px 2px 0;letter-spacing:.01em}
+.hint b{color:#B9CCE8;font-weight:700}
+/* player tag: one row — name, team, clear */
+.tagbar{display:grid;grid-template-columns:1fr 118px 44px;gap:6px;align-items:stretch;margin-top:5px}
+/* 44px is the smallest reliable thumb target; the row is otherwise sized by the
+   input, which lands just under it */
+.tagbar>*{min-height:44px}
+.tagbar .b{padding:0;font-size:18px;border-radius:10px}
+code{background:#0A1120;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12px;
+  word-break:break-all;display:inline-block}
+
+/* panic bar */
+/* the negative margins must match main's padding exactly — they were still set
+   to the old 14px/40px, which pushed the bar 8px wider than the screen */
+.panic{position:sticky;bottom:0;z-index:20;margin:10px -10px -22px;padding:6px 10px calc(8px + env(safe-area-inset-bottom));
+  background:rgba(4,7,15,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+  display:flex;gap:9px}
+.panic .b{flex:1;min-height:44px;font-size:13px;padding:8px}
+
+#flash{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);z-index:60;
+  background:rgba(18,183,106,.95);color:#022; font-weight:800;font-size:13px;letter-spacing:.08em;
+  padding:9px 18px;border-radius:999px;opacity:0;transition:.25s;pointer-events:none;text-transform:uppercase}
+#flash.show{opacity:1;transform:translate(-50%,0)}
+#flash.bad{background:rgba(224,27,36,.95);color:#fff}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hrow">
+    <div class="brand">ASL 3 · OVERLAY CONTROL</div>
+    <div class="stat"><span class="dot" id="dot"></span><span id="statTx">connecting…</span></div>
+  </div>
+  <nav id="tabs">
+    <button data-p="live" class="sel">Live</button>
+    <button data-p="breaks">Breaks</button>
+    <button data-p="teams">Teams</button>
+    <button data-p="players">Players</button>
+    <button data-p="partners">Partners</button>
+    <button data-p="furniture">On-screen</button>
+    <button data-p="setup">Setup</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ================= LIVE ================= -->
+<section class="pane sel" id="p-live">
+  <h3>Boundaries</h3>
+  <div class="grid two">
+    <button class="b big or" data-fire='{"a":"burst","k":"four"}'>FOUR<small>Boundary</small></button>
+    <button class="b big rd" data-fire='{"a":"burst","k":"six"}'>SIX<small>Maximum</small></button>
+  </div>
+
+  <h3>Wickets</h3>
+  <div class="grid">
+    <button class="b rd" data-fire='{"a":"burst","k":"wicket"}'>OUT!<small>Wicket</small></button>
+    <button class="b rd" data-fire='{"a":"burst","k":"bowled"}'>Bowled<small>Timber</small></button>
+    <button class="b rd" data-fire='{"a":"burst","k":"runout"}'>Run out<small>Direct hit</small></button>
+    <button class="b cy" data-fire='{"a":"burst","k":"caught"}'>Catch<small>What a catch</small></button>
+    <button class="b gh" data-fire='{"a":"burst","k":"dropped"}'>Dropped<small>Chance missed</small></button>
+    <button class="b am" data-fire='{"a":"burst","k":"appeal"}'>Howzat!<small>Big appeal</small></button>
+  </div>
+
+  <h3>Duck out</h3>
+  <div class="grid two">
+    <button class="b am big" data-fire='{"a":"burst","k":"duck"}'>Duck<small>Out for nought</small></button>
+    <button class="b am big" data-fire='{"a":"burst","k":"goldenduck"}'>Golden duck<small>Out first ball</small></button>
+  </div>
+  <div class="hint">Waddles off with his bat, about six seconds. Tag the player first.</div>
+
+  <h3>Decision review</h3>
+  <div class="grid">
+    <button class="b rd" data-fire='{"a":"drs","d":{"verdict":"out"}}'>DRS · Out</button>
+    <button class="b gn" data-fire='{"a":"drs","d":{"verdict":"notout"}}'>DRS · Not out</button>
+    <button class="b am" data-fire='{"a":"drs","d":{"verdict":"umpire"}}'>Umpire's call</button>
+    <button class="b gn" data-fire='{"a":"burst","k":"notout"}'>NOT OUT<small>Big graphic</small></button>
+  </div>
+
+  <h3>Milestones &amp; moments</h3>
+  <div class="grid">
+    <button class="b or" data-fire='{"a":"burst","k":"fifty"}'>Fifty<small>50 runs</small></button>
+    <button class="b am" data-fire='{"a":"burst","k":"century"}'>Century<small>100 runs</small></button>
+    <button class="b rd" data-fire='{"a":"burst","k":"hattrick"}'>Hat-trick<small>3 in 3</small></button>
+    <button class="b cy" data-fire='{"a":"burst","k":"maiden"}'>Maiden over<small>No runs</small></button>
+    <button class="b pu" data-fire='{"a":"burst","k":"powerplay"}'>Powerplay<small>Restrictions</small></button>
+    <button class="b or" data-fire='{"a":"burst","k":"lastover"}'>Last over<small>Final 6 balls</small></button>
+    <button class="b rd" data-fire='{"a":"burst","k":"superover"}'>Super over<small>Eliminator</small></button>
+    <button class="b gn" data-fire='{"a":"burst","k":"freehit"}'>Free hit<small>No ball</small></button>
+  </div>
+
+  <h3>Tag the player</h3>
+  <div class="tagbar">
+    <input id="livePlayer" placeholder="Player name" autocomplete="off">
+    <select id="liveTeam"></select>
+    <button class="b gh" title="Clear the player tag"
+      onclick="document.getElementById('livePlayer').value='';document.getElementById('liveTeam').value='';flash('Player tag cleared')">&times;</button>
+  </div>
+</section>
+
+<!-- ================= BREAKS ================= -->
+<section class="pane" id="p-breaks">
+  <div class="hint">Break screens stay up until you press <b>Take break off</b>. Set minutes to show a countdown.</div>
+  <div class="f"><label>Countdown minutes (0 = no clock)</label>
+    <input id="brkMins" type="number" inputmode="decimal" value="5" min="0" step="1"></div>
+
+  <h3>Break screens</h3>
+  <div class="grid">
+    <button class="b am" data-card="starting">Starting shortly</button>
+    <button class="b cy" data-card="toss">The toss</button>
+    <button class="b or" data-card="drinks">Drinks break</button>
+    <button class="b or" data-card="innings">Innings break</button>
+    <button class="b pu" data-card="timeout">Strategic timeout</button>
+    <button class="b cy" data-card="rain">Rain delay</button>
+    <button class="b gh" data-card="tech">Technical break</button>
+    <button class="b am" data-card="thanks">Thank you / end</button>
+  </div>
+
+  <h3>Custom break screen</h3>
+  <div class="f"><label>Big title</label><input id="ckTitle" placeholder="e.g. LUNCH BREAK"></div>
+  <div class="f"><label>Sub line</label><input id="ckSub" placeholder="e.g. BACK IN 20 MINUTES"></div>
+  <div class="f"><label>Small note (optional)</label><input id="ckNote" placeholder="e.g. NEXT: CHENNAI vs MUMBAI"></div>
+  <button class="b or" id="ckGo">Show custom screen</button>
+
+  <div style="height:7px"></div>
+  <button class="b off" data-fire='{"a":"cardOff"}'>Take break off</button>
+</section>
+
+<!-- ================= TEAMS ================= -->
+<section class="pane" id="p-teams">
+  <h3>Today's match</h3>
+  <div class="f"><select id="fxSel"></select></div>
+  <div class="hint">Sets both teams, the strap and the title bar in one go. For the Qualifier and the
+  Final, pick the two teams below once the table decides them.</div>
+  <h3>Match up</h3>
+  <div class="row2">
+    <div>
+      <label class="minilbl">Team A (left)</label>
+      <div class="teams" id="pickA"></div>
+    </div>
+    <div>
+      <label class="minilbl">Team B (right)</label>
+      <div class="teams" id="pickB"></div>
+    </div>
+  </div>
+  <div class="f" style="margin-top:7px"><label>Strap line</label><input id="vsStrapIn" value="ASL SEASON 3 · MATCH 1"></div>
+  <div class="f"><label>Venue line</label><input id="vsVenueIn" value="CMR UNIVERSITY · BAGALUR, BENGALURU"></div>
+  <div class="grid two">
+    <button class="b or big" id="vsGo">Show VS screen</button>
+    <button class="b off" data-fire='{"a":"vsOff"}'>Take VS off</button>
+  </div>
+
+  <h3>Playing XI</h3>
+  <div class="f"><label>Team</label>
+    <select id="xiTeamSel"></select></div>
+  <div class="f"><label>Heading</label><input id="xiTitleIn" value="PLAYING XI"></div>
+  <div class="xicount"><span>Tap to pick the eleven</span><span><b id="xiN">0</b> / 11</span></div>
+  <div class="squad" id="xiSquad"></div>
+  <div class="f"><label>Not in the squad? Add a name</label>
+    <input id="xiExtra" placeholder="Type and press enter" autocomplete="off"></div>
+  <div class="grid two">
+    <button class="b or" id="xiGo">Show team sheet</button>
+    <button class="b off" data-fire='{"a":"xiOff"}'>Take off</button>
+  </div>
+  <div style="height:7px"></div>
+  <button class="b gh" id="xiClear">Clear the eleven</button>
+
+</section>
+
+<!-- ================= PLAYERS ================= -->
+<section class="pane" id="p-players">
+  <h3>Lower third</h3>
+  <div class="f"><label>Name</label><input id="l3n" placeholder="e.g. Shiv"></div>
+  <div class="f"><label>Role / description</label><input id="l3r" placeholder="e.g. TOP ORDER BATTER"></div>
+  <div class="row2">
+    <div class="f"><label>Team</label>
+      <select id="l3t"></select></div>
+    <div class="f"><label>Hold seconds (0 = stay up)</label><input id="l3h" type="number" inputmode="decimal" value="9" min="0"></div>
+  </div>
+  <div class="grid two">
+    <button class="b or big" id="l3Go">Show lower third</button>
+    <button class="b off" data-fire='{"a":"l3Off"}'>Take off</button>
+  </div>
+
+  <h3>Man of the match</h3>
+  <div class="f"><label>Award title</label><input id="mmT" value="MAN OF THE MATCH"></div>
+  <div class="f"><label>Name</label><input id="mmN" placeholder="e.g. Shiv"></div>
+  <div class="f"><label>Team</label>
+    <select id="mmTeam"></select></div>
+  <div class="f"><label>Stats — separate with |</label><input id="mmS" placeholder="68 (32) | 4 SIXES | 2 CATCHES"></div>
+  <div class="grid two">
+    <button class="b am big" id="mmGo">Show award</button>
+    <button class="b off" data-fire='{"a":"motmOff"}'>Take off</button>
+  </div>
+</section>
+
+<!-- ================= FURNITURE ================= -->
+<!-- ================= PARTNERS ================= -->
+<section class="pane" id="p-partners">
+  <div class="hint">The full wall is best at the innings break or before the toss. The single tiers are
+  small enough to run mid-over without covering play.</div>
+
+  <h3>Full partner wall</h3>
+  <div class="f"><label>Hold for (seconds — 0 keeps it up until you take it off)</label>
+    <input id="pwSecs" type="number" inputmode="decimal" value="0" min="0" step="1"></div>
+  <button class="b am" id="pwGo">Show the whole wall</button>
+  <div style="height:8px"></div>
+  <button class="b off" data-fire='{"a":"pwallOff"}'>Take the wall off</button>
+
+  <h3>One tier at a time</h3>
+  <div class="f"><label>Hold each tier for (seconds)</label>
+    <input id="ptSecs" type="number" inputmode="decimal" value="6" min="2" max="120" step="1"></div>
+  <div class="grid two">
+    <button class="b am" data-tier="title">Title sponsor</button>
+    <button class="b am" data-tier="principal">Principal</button>
+    <button class="b am" data-tier="ground">Ground partner</button>
+    <button class="b or" data-tier="organisers">Organisers</button>
+    <button class="b cy" data-tier="jersey">Jersey sponsor</button>
+    <button class="b cy" data-tier="cause">Cause partner</button>
+    <button class="b cy" data-tier="streaming">Streaming</button>
+    <button class="b pu" data-tier="patrons">Team patrons</button>
+    <button class="b pu" data-tier="impact">Impact partner</button>
+    <button class="b gh" data-tier="equipment">Equipment</button>
+    <button class="b gh" data-tier="medical">Medical</button>
+    <button class="b gh" data-tier="legal">Legal</button>
+    <button class="b gh" data-tier="associate">Associate</button>
+    <button class="b gh" data-tier="supporters">Supporters</button>
+  </div>
+
+  <h3>Play through every tier</h3>
+  <div class="hint">Runs every tier that has a logo, in order, holding each for the time above, then
+  clears itself. Firing anything else stops it.</div>
+  <button class="b or" id="ptTour">Start the partner run</button>
+  <div style="height:8px"></div>
+  <button class="b off" data-fire='{"a":"ptierOff"}'>Stop / take strip off</button>
+</section>
+
+<section class="pane" id="p-furniture">
+  <div class="hint">These stay on screen until you switch them off. Tap to toggle.</div>
+
+  <h3>Always-on layers</h3>
+  <div class="grid two">
+    <button class="b tg" id="tgBug">Corner logos<span class="st" >OFF</span></button>
+    <button class="b tg" id="tgTitle">Match title bar<span class="st">OFF</span></button>
+    <button class="b tg" id="tgSponsor">Partner bar<span class="st">OFF</span></button>
+    <button class="b tg" id="tgTicker">News ticker<span class="st">OFF</span></button>
+    <button class="b tg" id="tgSocial">Social handle<span class="st">OFF</span></button>
+  </div>
+
+  <h3>Corner logos</h3>
+  <div class="f"><label>Sponsor beside the ASL mark</label>
+    <select id="bugSpon">
+      <option value="auto">Title sponsor — Take Sports (recommended)</option>
+      <option value="principal">Principal sponsor — Kalyani Motors</option>
+      <option value="0">ASL mark only</option>
+    </select></div>
+  <div class="f"><label>Add a team crest (optional)</label>
+    <select id="bugTeam"></select></div>
+
+  <h3>Match title bar</h3>
+  <div class="row2">
+    <div class="f"><label>Left chip</label><input id="tbA" value="ASL 3"></div>
+    <div class="f"><label>Right chip</label><input id="tbC" value="MATCH 1"></div>
+  </div>
+  <div class="f"><label>Centre text</label><input id="tbB" placeholder="BENGALURU vs LUCKNOW"></div>
+
+  <h3>News ticker</h3>
+  <div class="f"><label>Tag</label><input id="tkTag" value="ASL 3"></div>
+  <div class="f"><label>Items — separate with |  ·  use Label: value for bold labels</label>
+    <textarea id="tkText" placeholder="BENGALURU EAGLES: 168/6 (20) | LUCKNOW STALLIONS: 142/9 (20) | NEXT: Chennai vs Mumbai, 04 Dec 8 AM"></textarea></div>
+
+  <h3>Social handle</h3>
+  <div class="f"><label>Handle</label><input id="socTx" value="@divyaangmyithri"></div>
+</section>
+
+<!-- ================= SETUP ================= -->
+<section class="pane" id="p-setup">
+  <div class="note">
+    <b>How this works.</b> The controller and the overlay talk to each other through a shared
+    <b>room code</b>. Both links must use the same code. Keep it private — anyone with the code
+    can drive your overlay.
+  </div>
+  <div class="f"><label>Room code</label><input id="roomIn" placeholder="asl3"></div>
+  <button class="b or" id="roomGo">Apply room code &amp; reload</button>
+
+  <h3>Your overlay link for YoloBox</h3>
+  <div class="note" style="border-left-color:var(--am)">
+    Put this in YoloBox Extreme → <b>Overlay → Web URL</b>, sized to <b>1920 × 1080</b>:<br><br>
+    <code id="dispUrl">—</code>
+  </div>
+  <button class="b gh" id="copyUrl">Copy overlay link</button>
+  <div style="height:9px"></div>
+  <button class="b gh" id="openDisp">Open overlay in a new tab (to test)</button>
+
+  <h3>Connection</h3>
+  <div class="note" id="connNote">Checking…</div>
+  <button class="b gh" id="pingBtn">Send test graphic</button>
+
+  <h3>Quick reference</h3>
+  <div class="note">
+    <b>Add to your phone's home screen</b> so it opens like an app: Chrome → ⋮ → Add to Home screen.<br><br>
+    <b>Scoring</b> stays in CricHeroes — this overlay deliberately has no score graphic, so the two never fight.<br><br>
+    <b>If a graphic sticks</b> on screen, hit <b>Clear screen</b> at the bottom.
+  </div>
+</section>
+
+<div class="panic">
+  <button class="b off" data-fire='{"a":"clear"}'>Clear screen</button>
+  <button class="b off" data-fire='{"a":"clearAll"}'>Clear everything</button>
+</div>
+
+</main>
+<div id="flash"></div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+
+/* ---------------- room + links ---------------- */
+var params=new URLSearchParams(location.search);
+/* storage can throw (private mode, sandboxed frames): never let it stop the panel loading */
+var savedRoom=null; try{ savedRoom=localStorage.getItem('asl_room') }catch(e){}
+var ROOM=(params.get('room')||savedRoom||'asl3')
+          .replace(/[^A-Za-z0-9_-]/g,'').slice(0,24)||'asl3';
+try{localStorage.setItem('asl_room',ROOM)}catch(e){}
+var TOPIC='asl3/'+ROOM+'/v1';
+$('roomIn').value=ROOM;
+
+var IS_FILE = location.protocol === 'file:';
+var dispURL=location.href.replace(/[^\/]*$/,'').replace(/controller\.html.*$/,'')+'display.html?room='+encodeURIComponent(ROOM);
+$('dispUrl').textContent = IS_FILE
+  ? 'Not available yet — this controller is running from a file on your phone, not from a web address. Put both files online first (see the setup guide), then reopen this page from that web address and the link will appear here.'
+  : dispURL;
+if(IS_FILE){
+  var w=document.createElement('div');
+  w.className='note'; w.style.borderLeftColor='#FFB020';
+  w.innerHTML='<b>You are running this from a file, not a web address.</b><br>'+
+    'The buttons still work, but YoloBox cannot load an overlay from a file — it needs an '+
+    '<b>https://</b> address. Until the files are online, you can test everything by opening '+
+    '<b>display.html</b> on your laptop with the same room code.';
+  var setup=$('p-setup'); setup.insertBefore(w, setup.firstChild);
+}
+$('openDisp').onclick=function(){window.open(dispURL,'_blank')};
+$('copyUrl').onclick=function(){
+  var ok=function(){flash('Link copied')};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(dispURL).then(ok,fallback)}
+  else fallback();
+  function fallback(){
+    var t=document.createElement('textarea');t.value=dispURL;document.body.appendChild(t);
+    t.select();try{document.execCommand('copy');ok()}catch(e){flash('Copy failed — long-press the link',1)}
+    document.body.removeChild(t);
+  }
+};
+$('roomGo').onclick=function(){
+  var v=($('roomIn').value||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,24);
+  if(!v){flash('Enter a room code',1);return}
+  try{localStorage.setItem('asl_room',v)}catch(e){}
+  location.search='?room='+encodeURIComponent(v);
+};
+
+/* ============================================================
+   MESSAGE AUTHENTICATION — HMAC-SHA256, pure JS
+   The relay is a public broker: anyone can reach the topic.
+   Authenticity comes from the signature, not from secrecy of the channel.
+   Pure JS (no crypto.subtle) so it works on any webview, sync, no await.
+   ============================================================ */
+var KSHA = (function(){
+  var K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+         0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+         0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+         0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+         0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+         0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+         0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+         0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  function rr(x,n){return (x>>>n)|(x<<(32-n))}
+  /* bytes -> 32-byte digest */
+  function sha256(bytes){
+    var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var l=bytes.length, bl=l*8;
+    var withPad=new Uint8Array((((l+8)>>6)+1)*64);
+    withPad.set(bytes); withPad[l]=0x80;
+    var dv=new DataView(withPad.buffer);
+    dv.setUint32(withPad.length-4, bl>>>0, false);
+    dv.setUint32(withPad.length-8, Math.floor(bl/4294967296), false);
+    var w=new Int32Array(64);
+    for(var off=0; off<withPad.length; off+=64){
+      for(var i=0;i<16;i++) w[i]=dv.getInt32(off+i*4,false);
+      for(i=16;i<64;i++){
+        var s0=rr(w[i-15],7)^rr(w[i-15],18)^(w[i-15]>>>3);
+        var s1=rr(w[i-2],17)^rr(w[i-2],19)^(w[i-2]>>>10);
+        w[i]=(w[i-16]+s0+w[i-7]+s1)|0;
+      }
+      var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+      for(i=0;i<64;i++){
+        var S1=rr(e,6)^rr(e,11)^rr(e,25), ch=(e&f)^(~e&g);
+        var t1=(h+S1+ch+K[i]+w[i])|0;
+        var S0=rr(a,2)^rr(a,13)^rr(a,22), mj=(a&b)^(a&c)^(b&c);
+        var t2=(S0+mj)|0;
+        h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+      }
+      H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;
+      H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+    }
+    var out=new Uint8Array(32), o=new DataView(out.buffer);
+    for(i=0;i<8;i++) o.setInt32(i*4,H[i],false);
+    return out;
+  }
+  var te=new TextEncoder();
+  function hmac(keyBytes, msgBytes){
+    var k=keyBytes;
+    if(k.length>64) k=sha256(k);
+    var pad=new Uint8Array(64); pad.set(k);
+    var ipad=new Uint8Array(64), opad=new Uint8Array(64);
+    for(var i=0;i<64;i++){ ipad[i]=pad[i]^0x36; opad[i]=pad[i]^0x5c }
+    var inner=new Uint8Array(64+msgBytes.length);
+    inner.set(ipad); inner.set(msgBytes,64);
+    var ih=sha256(inner);
+    var outer=new Uint8Array(96);
+    outer.set(opad); outer.set(ih,64);
+    return sha256(outer);
+  }
+  function hex(b){var s='';for(var i=0;i<b.length;i++)s+=(b[i]<16?'0':'')+b[i].toString(16);return s}
+  return {
+    /* 16 hex chars = 64 bits: far beyond guessing for this purpose, keeps packets small */
+    sign:function(secret,msg){ return hex(hmac(te.encode(secret), te.encode(msg))).slice(0,16) },
+    hexDigest:function(s){ return hex(sha256(te.encode(s))) }
+  };
+})();
+/* constant-time-ish compare so a timing side-channel can't leak the signature */
+function sigEq(a,b){
+  a=String(a||''); b=String(b||'');
+  if(a.length!==b.length) return false;
+  var r=0; for(var i=0;i<a.length;i++) r|=a.charCodeAt(i)^b.charCodeAt(i);
+  return r===0;
+}
+
+/* ---------------- transport: MQTT 3.1.1 over WebSocket ---------------- */
+var SECRET=ROOM;                  /* the room code is the shared signing key */
+function wrap(obj){ var body=JSON.stringify(obj); return {b:body, s:KSHA.sign(SECRET,body)} }
+function unwrap(raw){
+  if(!raw||typeof raw.b!=='string'||typeof raw.s!=='string') return null;
+  if(!sigEq(raw.s, KSHA.sign(SECRET, raw.b))) return null;
+  try{ return JSON.parse(raw.b) }catch(e){ return null }
+}
+var BROKERS=[
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://test.mosquitto.org:8081/mqtt'
+];
+var enc=new TextEncoder(), dec=new TextDecoder();
+function mqttStr(s){var b=enc.encode(s);var o=[b.length>>8&255,b.length&255];for(var i=0;i<b.length;i++)o.push(b[i]);return o}
+function varLen(n){var o=[];do{var b=n%128;n=Math.floor(n/128);if(n>0)b|=128;o.push(b)}while(n>0);return o}
+function pkt(h,body){return new Uint8Array([h].concat(varLen(body.length),body))}
+
+var ws=null,bi=0,alive=false,ping=null,buf=new Uint8Array(0),pid=1,retry=0,brokerName='';
+function connect(){
+  var url=BROKERS[bi%BROKERS.length];
+  brokerName=url.split('//')[1].split(':')[0];
+  try{ws=new WebSocket(url,'mqtt')}catch(e){return next()}
+  ws.binaryType='arraybuffer';
+  var to=setTimeout(function(){if(!alive){try{ws.close()}catch(e){}}},7000);
+  ws.onopen=function(){
+    var cid='aslc_'+Math.random().toString(16).slice(2,10);
+    ws.send(pkt(0x10, mqttStr('MQTT').concat([4,0x02,0,60]).concat(mqttStr(cid))));
+  };
+  ws.onmessage=function(ev){
+    try{
+      var u=new Uint8Array(ev.data),m=new Uint8Array(buf.length+u.length);
+      m.set(buf);m.set(u,buf.length);buf=m;
+      if(buf.length>262144){ buf=new Uint8Array(0); try{ws.close()}catch(e){} return }
+      parse();
+    }catch(e){ buf=new Uint8Array(0); try{ws.close()}catch(e2){} }
+  };
+  ws.onclose=function(){clearTimeout(to);alive=false;buf=new Uint8Array(0);clearInterval(ping);setStat();next()};
+  ws.onerror=function(){try{ws.close()}catch(e){}};
+  function next(){bi++;retry=Math.min(retry+1,6);setTimeout(connect,800+retry*700+Math.random()*600)}
+  function parse(){
+    while(buf.length>=2){
+      var ml=0,mult=1,i=1,b;
+      do{if(i>=buf.length)return;b=buf[i++];ml+=(b&127)*mult;mult*=128}while(b&128);
+      if(buf.length<i+ml)return;
+      var type=buf[0]>>4, body=buf.subarray(i,i+ml); buf=buf.slice(i+ml);
+      if(type===2){
+        clearTimeout(to);alive=true;retry=0;setStat();
+        var id=pid++&0xffff;
+        ws.send(pkt(0x82,[id>>8&255,id&255].concat(mqttStr(TOPIC),[0])));
+        clearInterval(ping);
+        ping=setInterval(function(){try{ws.send(new Uint8Array([0xC0,0x00]))}catch(e){}},28000);
+      } else if(type===3){
+        var tl=(body[0]<<8)|body[1];
+        try{
+          var m=unwrap(JSON.parse(dec.decode(body.subarray(2+tl))));
+          fromDisplay(m);
+        }catch(e){
+          /* Malformed traffic on a public relay is expected and ignored. A
+             ReferenceError is not: an empty catch here hid a call to a function
+             that was never written, so reconnect-restore silently did nothing. */
+          if(e instanceof ReferenceError || e instanceof TypeError) console.error('controller fault:', e);
+        }
+      }
+    }
+  }
+}
+connect();
+
+var CID = 'c'+Math.random().toString(36).slice(2,8), seq=0;
+function rawSend(obj){
+  if(!obj.id) obj.id = CID+'-'+(++seq);
+  if(!obj.t)  obj.t  = Date.now();
+  var signed = wrap(obj);
+  var sent=false;
+  if(alive&&ws&&ws.readyState===1){
+    var t=mqttStr(TOPIC),p=enc.encode(JSON.stringify(signed)),body=t.slice();
+    for(var i=0;i<p.length;i++)body.push(p[i]);
+    try{ws.send(pkt(0x30,body));sent=true}catch(e){}
+  }
+  try{if(bc)bc.postMessage(signed)}catch(e){}
+  try{localStorage.setItem('asl3-'+ROOM,JSON.stringify({m:signed,t:Date.now()}))}catch(e){}
+  /* test bench: controller and overlay embedded in one page talk through the parent */
+  if(window.parent!==window){ try{ window.parent.postMessage({asl3:signed},'*'); sent=true }catch(e){} }
+  if(!sent && obj.a!=='hb' && obj.a!=='hello') queueRetry(obj);
+  return sent;
+}
+
+/* A command pressed during a brief relay drop used to vanish. Hold it for a few
+   seconds and send it the moment the connection is back. Anything older than that
+   is dropped on purpose — a stale FOUR arriving two overs later is worse than none. */
+var pending=[];
+function queueRetry(obj){
+  pending.push({m:obj, t:Date.now()});
+  if(pending.length>8) pending.shift();
+}
+setInterval(function(){
+  if(!alive || !pending.length) return;
+  var now=Date.now(), out=pending; pending=[];
+  out.forEach(function(p){
+    if(now-p.t > 6000) return;                       /* too old to be useful */
+    if(alive&&ws&&ws.readyState===1){
+      var t=mqttStr(TOPIC), b=enc.encode(JSON.stringify(wrap(p.m))), body=t.slice();
+      for(var i=0;i<b.length;i++) body.push(b[i]);
+      try{ ws.send(pkt(0x30,body)) }catch(e){}
+    }
+  });
+  if(out.length) flash('reconnected — resent');
+},1200);
+var bc=null;
+try{
+  bc=new BroadcastChannel('asl3-'+ROOM);
+  /* the display answers on this channel now as well as the relay */
+  bc.onmessage=function(ev){ try{ fromDisplay(unwrap(ev.data)) }catch(e){} };
+}catch(e){}
+window.addEventListener('message',function(ev){
+  var x=ev.data; if(!x||!x.asl3) return;
+  try{ fromDisplay(unwrap(x.asl3)) }catch(e){}
+});
+window.addEventListener('storage',function(ev){
+  if(ev.key!=='asl3d-'+ROOM || !ev.newValue) return;
+  try{ fromDisplay(unwrap(JSON.parse(ev.newValue).m)) }catch(e){}
+});
+/* one place that reacts to the display, whichever channel carried it */
+/* A hello arrives on up to three channels at once; act on each one only once.
+   Bounded, because a flaky connection means one hello per reconnect and this
+   runs for four days. */
+var helloSeen=Object.create(null), helloQ=[];
+function fromDisplay(m){
+  if(!m || m.from!=='display') return;
+  if(m.a==='hb'){ lastHB=Date.now(); setStat(); return }
+  if(m.a==='hello'){
+    if(m.id){
+      if(helloSeen[m.id]) return;
+      helloSeen[m.id]=1; helloQ.push(m.id);
+      if(helloQ.length>200) delete helloSeen[helloQ.shift()];
+    }
+    lastHB=Date.now(); setStat(); restoreLayers();
+  }
+}
+
+/* ---------------- status ---------------- */
+var lastHB=0;
+/* Report what is actually true, not just whether the relay is up.
+   This used to key everything off the relay, so with both pages open on one
+   laptop and the relay blocked it sat on "connecting…" while the overlay was
+   in fact responding on the same-device channel — the exact confusion that
+   made this look broken the first time. A live heartbeat is proof the display
+   is listening, whatever carried it. */
+function setStat(){
+  var d=$('dot'),t=$('statTx'),n=$('connNote');
+  var online=Date.now()-lastHB<9000;
+  if(online){ d.className='dot ok'; t.textContent='display live' }
+  else if(alive){ d.className='dot warn'; t.textContent='no display yet' }
+  else{ d.className='dot'; t.textContent='connecting…' }
+  if(!n) return;
+  if(online && alive)
+    n.innerHTML='Relay connected via <b>'+brokerName+'</b>, overlay display <b>online ✓</b><br>Room code: <b>'+ROOM+'</b>';
+  else if(online)
+    n.innerHTML='Overlay display <b>online ✓</b> on this device, but the <b>relay is not connected</b>.<br>'+
+      'Fine for testing on one machine. At the ground the phone and the YoloBox are different devices, '+
+      'so the relay must connect or nothing will reach the overlay.<br>Room code: <b>'+ROOM+'</b>';
+  else if(alive)
+    n.innerHTML='Relay connected via <b>'+brokerName+'</b> — your phone is fine.<br>'+
+      'Overlay display: <b>NOT RUNNING. Open display.html — on the YoloBox, or on a laptop to test — '+
+      'using room code <b>'+ROOM+'</b>.</b><br>Room code: <b>'+ROOM+'</b>';
+  else
+    n.innerHTML='<b>Connecting to the relay…</b><br>If this does not clear, the phone has no internet, '+
+      'or this network blocks the relay. Try mobile data instead of wifi.<br>Room code: <b>'+ROOM+'</b>';
+}
+setInterval(setStat,2000); setStat();
+
+/* ---------------- flash toast ---------------- */
+var ft=null;
+function flash(msg,bad){
+  var f=$('flash');f.textContent=msg;f.className='show'+(bad?' bad':'');
+  clearTimeout(ft);ft=setTimeout(function(){f.className=bad?'bad':''},1300);
+}
+window.flash=flash;
+
+function trimFields(o){
+  if(o && o.d) for(var k in o.d){
+    if(typeof o.d[k]==='string') o.d[k]=o.d[k].replace(/\s+/g,' ').trim().slice(0,400);
+  }
+  return o;
+}
+function send(obj,label){
+  var ok=rawSend(trimFields(obj));
+  flash(ok?(label||'sent'):'offline — retrying', !ok);
+  if(navigator.vibrate) try{navigator.vibrate(ok?18:[25,40,25])}catch(e){}
+}
+
+/* ---------------- tabs ---------------- */
+var tabs=$('tabs').querySelectorAll('button');
+Array.prototype.forEach.call(tabs,function(b){
+  b.onclick=function(){
+    Array.prototype.forEach.call(tabs,function(x){x.classList.remove('sel')});
+    b.classList.add('sel');
+    document.querySelectorAll('.pane').forEach(function(p){p.classList.remove('sel')});
+    $('p-'+b.dataset.p).classList.add('sel');
+    window.scrollTo(0,0);
+  };
+});
+
+/* ---------------- generic data-fire buttons ---------------- */
+document.querySelectorAll('[data-fire]').forEach(function(b){
+  b.onclick=function(){
+    var m=JSON.parse(b.dataset.fire);
+    if(m.a==='burst'){
+      var pl=$('livePlayer').value.trim(), tm=$('liveTeam').value;
+      m.d=m.d||{}; if(pl)m.d.player=pl; if(tm)m.d.team=tm;
+    }
+    send(m, b.textContent.split(/\s{2,}/)[0]);
+  };
+});
+
+/* ---------------- break cards ---------------- */
+document.querySelectorAll('[data-card]').forEach(function(b){
+  b.onclick=function(){
+    send({a:'card',k:b.dataset.card,d:{mins:parseFloat($('brkMins').value||0)}}, b.textContent);
+  };
+});
+$('ckGo').onclick=function(){
+  send({a:'card',k:'custom',d:{
+    title:$('ckTitle').value||'ASL SEASON 3',
+    sub:$('ckSub').value||'',
+    note:$('ckNote').value||'',
+    mins:parseFloat($('brkMins').value||0)
+  }},'Custom screen');
+};
+
+/* ---------------- partners ---------------- */
+document.querySelectorAll('[data-tier]').forEach(function(b){
+  b.onclick=function(){
+    if(b.dataset.pending){ flash('No logo for this tier yet',1); return }
+    send({a:'ptier',k:b.dataset.tier,d:{secs:parseFloat($('ptSecs').value||6)}}, b.textContent);
+  };
+});
+$('pwGo').onclick=function(){
+  send({a:'pwall',d:{secs:parseFloat($('pwSecs').value||0)}},'Partner wall');
+};
+$('ptTour').onclick=function(){
+  send({a:'ptour',d:{secs:parseFloat($('ptSecs').value||6)}},'Partner run');
+};
+
+/* ---------------- teams ---------------- */
+var TEAMS=[
+  ['BEN','Bengaluru Eagles','#B3202A'],
+  ['DEL','Delhi Dominators','#1F8FE0'],
+  ['LKO','Lucknow Stallions','#E39A2D'],
+  ['CHE','Chennai Legends','#C99A2E'],
+  ['MUM','Mumbai Fighters','#1D5FD6'],
+  ['HYD','Hyderabad Hawks','#E0611B']
+];
+var selA='BEN', selB='LKO';
+
+/* Every team list on the phone comes from TEAMS, so a team change is one edit. */
+function fillTeams(sel, none, fmt, first){
+  var keep=sel.value, order=TEAMS.slice();
+  if(first) order.sort(function(a,b){ return (first.indexOf(b[0])>=0)-(first.indexOf(a[0])>=0) });
+  sel.innerHTML=(none!=null?'<option value="">'+none+'</option>':'')+
+    order.map(function(t){ return '<option value="'+t[0]+'">'+fmt(t)+'</option>' }).join('');
+  if(keep) sel.value=keep;
+}
+fillTeams($('liveTeam'),'No team',function(t){return t[1].split(' ')[0]});
+fillTeams($('xiTeamSel'),null,function(t){return t[1]});
+fillTeams($('l3t'),'— none —',function(t){return t[1]});
+fillTeams($('mmTeam'),'— none —',function(t){return t[1]});
+fillTeams($('bugTeam'),'ASL + Auraclusive only',function(t){return '+ '+t[1]});
+
+/* ---------------- fixtures (ASL3_2026_Fixture_Schedule.pdf) ---------------- */
+var FIXTURES=[[1, "2026-12-03", 1, "BEN", "LKO"], [2, "2026-12-04", 1, "CHE", "MUM"], [3, "2026-12-04", 2, "DEL", "HYD"], [4, "2026-12-05", 1, "LKO", "DEL"], [5, "2026-12-05", 2, "BEN", "CHE"], [6, "2026-12-06", 1, "HYD", "MUM"], [7, "2026-12-06", 2, "LKO", "CHE"], [8, "2026-12-07", 1, "BEN", "DEL"], [9, "2026-12-07", 2, "LKO", "HYD"], [10, "2026-12-08", 1, "MUM", "BEN"], [11, "2026-12-08", 2, "CHE", "DEL"], [12, "2026-12-09", 1, "HYD", "BEN"], [13, "2026-12-09", 2, "MUM", "LKO"], [14, "2026-12-10", 1, "CHE", "HYD"], [15, "2026-12-10", 2, "DEL", "MUM"], [16, "2026-12-11", 1, "", ""], [17, "2026-12-12", 1, "", ""]];
+var STAGE={16:'QUALIFIER',17:'FINAL'};
+var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fxLabel(f){
+  var d=f[1].split('-'), day=d[2]+' '+MON[+d[1]-1];
+  if(STAGE[f[0]]) return 'M'+f[0]+' · '+day+' — '+(f[0]===16?'Qualifier (2nd vs 3rd)':'Final (1st vs Qualifier winner)');
+  return 'M'+f[0]+' · '+day+' · '+(f[2]===1?'8 AM':'1 PM')+' — '+nameOf(f[3]).split(' ')[0]+' vs '+nameOf(f[4]).split(' ')[0];
+}
+$('fxSel').innerHTML=FIXTURES.map(function(f,i){ return '<option value="'+i+'">'+fxLabel(f)+'</option>' }).join('');
+function applyFixture(i, quiet){
+  var f=FIXTURES[i]; if(!f) return;
+  $('fxSel').value=String(i);
+  if(f[3]){ selA=f[3]; selB=f[4];
+    buildPick($('pickA'),function(){return selA},function(v){selA=v;autoTitle()});
+    buildPick($('pickB'),function(){return selB},function(v){selB=v;autoTitle()});
+    if($('xiTeamSel').value!==selA){ $('xiTeamSel').value=selA; xiPick=[]; if(window.__rs) window.__rs() }
+    fillTeams($('liveTeam'),'No team',function(t){return t[1].split(' ')[0]},[selA,selB]);
+  }
+  var tag=STAGE[f[0]]||('MATCH '+f[0]);
+  $('vsStrapIn').value='ASL SEASON 3 · '+tag;
+  $('tbC').value=tag;
+  autoTitle();
+  try{ localStorage.setItem('asl_fx', JSON.stringify({i:i, day:new Date().toDateString()})) }catch(e){}
+  if(!quiet){
+    if($('tgTitle').classList.contains('on'))
+      rawSend({a:'titlebar',d:{on:1,a:$('tbA').value,b:$('tbB').value,c:$('tbC').value}});
+    flash(tag+' selected');
+  }
+}
+$('fxSel').addEventListener('change',function(){ applyFixture(+this.value) });
+function buildPick(box,get,set){
+  box.innerHTML='';
+  TEAMS.forEach(function(t){
+    var d=document.createElement('div');
+    d.className='tb'+(get()===t[0]?' sel':'');
+    d.innerHTML='<i style="background:'+t[2]+'"></i>'+t[1].split(' ')[0];
+    d.onclick=function(){set(t[0]);buildPick(box,get,set)};
+    box.appendChild(d);
+  });
+}
+buildPick($('pickA'),function(){return selA},function(v){selA=v;autoTitle()});
+buildPick($('pickB'),function(){return selB},function(v){selB=v;autoTitle()});
+function nameOf(k){for(var i=0;i<TEAMS.length;i++)if(TEAMS[i][0]===k)return TEAMS[i][1];return k}
+function shortOf(k){return nameOf(k).split(' ')[0].toUpperCase()}
+function autoTitle(){ $('tbB').value = shortOf(selA)+'  vs  '+shortOf(selB) }
+autoTitle();
+
+$('vsGo').onclick=function(){
+  send({a:'vs',d:{a:selA,b:selB,strap:$('vsStrapIn').value,venue:$('vsVenueIn').value}},'VS screen');
+};
+/* ---------------- squad picker ---------------- */
+/* Commands carry NAMES, never positions in this list: if the overlay is ever a
+   version behind this file, a name still lands on the right player. */
+var SQUADS = {"BEN":[["SHIV"],["SAGAR"],["HAREESH KUMAR"],["ABHISHEK"],["PRAVEEN KUMAR"],["KHALEEL"],["SAGAR LAMANI"],["MALLIKARJUN VS"],["SANJAY"],["BASAVARAJ DHONI"],["DEEPAK CHAHAL"],["RAJU"],["LUCKY"],["BALKARAN SINGH"]],"DEL":[["SAURABH"],["DHONI"],["SG"],["PRASHANT"],["AAARU"],["YADAV G"],["ABHISHEK"],["RAVINDER SINGH GILL"],["HASIM"],["RANA JI"],["D BASAVARAJ"],["INDRA"],["MOIN"],["RINKU"]],"LKO":[["SOMJEET SINGH"],["RAJA BABU"],["ANIL SINGHANIYA"],["IRFAN HAIDER"],["HARISH KUSHWAHA"],["AFTAB ANSARI"],["ROHIT TIWARI"],["ROMAISAR"],["NASERUL GAFFAR SHEIKH"],["ESHAK KHAN"],["HULIGESHA"],["UMAR MANNA"],["BHIMA KHUNTI"],["AMIT"]],"CHE":[["SANTHOSH"],["SURESH"],["SUNDAR"],["SARAVANAN"],["MUTHUSAMY"],["MATHAVAN"],["ALT"],["SHIVA SOLANKI"],["NAGESH REDKAR"],["R. KASI"],["ABRAAR"],["VENKATASAN"],["UMESH KALMANI"],["ANAMIK"]],"MUM":[["RAHUL"],["SURENDRA"],["ASHOK"],["VIJAY"],["R SANTOSH"],["SHAKIL"],["GANESH"],["ROHIT"],["KANGALI"],["P. JASSA"],["RAJA"],["VISHAL.P"],["GANGADHAR"],["RAJKUMAR"]],"HYD":[["ARUN JOHN"],["MONU"],["RAKESH"],["SRIKANTH"],["PARASHURAM"],["VENKAT"],["K. SRINU"],["SHASHI KUMAR"],["DAVID"],["KRISHANPAL MUVEL"],["NIKLESH"],["MAHESH"],["DORA BABU"]]};
+var xiExtras = {};                      /* names typed in that are not in the sheet */
+var xiPick = [];                        /* the eleven, in the order they were tapped */
+
+function squadOf(t){
+  return (SQUADS[t]||[]).concat(xiExtras[t]||[]);
+}
+function renderSquad(){
+  var t=$('xiTeamSel').value, list=squadOf(t);
+  $('xiSquad').innerHTML = list.map(function(p){
+    var n=p[0], role=p[1]||'', i=xiPick.indexOf(n);
+    return '<button class="pl'+(i>=0?' on':'')+'" data-n="'+n.replace(/"/g,'&quot;')+'">'+
+           '<span class="no">'+(i>=0?(i+1):'')+'</span>'+
+           '<span class="nm">'+n+'</span>'+
+           (role?'<span class="rl">'+role+'</span>':'')+'</button>';
+  }).join('');
+  var n=xiPick.length;
+  $('xiN').textContent=n;
+  $('xiSquad').parentNode.querySelector('.xicount').classList.toggle('full', n===11);
+}
+$('xiSquad').addEventListener('click',function(ev){
+  var b=ev.target.closest('.pl'); if(!b) return;
+  var n=b.dataset.n, i=xiPick.indexOf(n);
+  if(i>=0) xiPick.splice(i,1);
+  else if(xiPick.length>=11) { flash('That is eleven already — tap one to remove it',1); return }
+  else xiPick.push(n);
+  renderSquad();
+});
+$('xiTeamSel').addEventListener('change',function(){ xiPick=[]; renderSquad() });
+$('xiClear').onclick=function(){ xiPick=[]; renderSquad(); flash('Eleven cleared') };
+$('xiExtra').addEventListener('keydown',function(ev){
+  if(ev.key!=='Enter') return;
+  var v=this.value.trim(); if(!v) return;
+  var t=$('xiTeamSel').value;
+  (xiExtras[t]=xiExtras[t]||[]).push([v,'']);
+  this.value=''; renderSquad(); flash('Added '+v);
+});
+renderSquad();
+window.__rs=renderSquad;
+(function(){
+  var pick=-1, today=new Date();
+  try{ var s=JSON.parse(localStorage.getItem('asl_fx')||'null');
+       if(s && s.day===today.toDateString()) pick=s.i }catch(e){}
+  if(pick<0){
+    var iso=today.getFullYear()+'-'+('0'+(today.getMonth()+1)).slice(-2)+'-'+('0'+today.getDate()).slice(-2);
+    var todays=[]; FIXTURES.forEach(function(f,i){ if(f[1]===iso) todays.push(i) });
+    if(todays.length) pick = (todays.length>1 && today.getHours()*60+today.getMinutes() >= 12*60+30) ? todays[1] : todays[0];
+  }
+  applyFixture(pick<0?0:pick, true);
+})();
+
+$('xiGo').onclick=function(){
+  if(!xiPick.length){flash('Tap some players first',1);return}
+  if(xiPick.length<11 && !confirm('Only '+xiPick.length+' picked. Show it anyway?')) return;
+  var t=$('xiTeamSel').value, list=squadOf(t);
+  var roleOf=function(n){ for(var i=0;i<list.length;i++) if(list[i][0]===n) return list[i][1]||''; return '' };
+  send({a:'xi',d:{team:t,title:$('xiTitleIn').value,
+    players:xiPick.map(function(n){return {n:n,t:roleOf(n)}})}},'Team sheet');
+};
+
+
+/* ---------------- players ---------------- */
+$('l3Go').onclick=function(){
+  var n=$('l3n').value.trim();
+  if(!n){flash('Enter a name first',1);return}
+  send({a:'l3',d:{name:n,role:$('l3r').value,team:$('l3t').value,hold:$('l3h').value}},'Lower third');
+};
+$('mmGo').onclick=function(){
+  var n=$('mmN').value.trim();
+  if(!n){flash('Enter a name first',1);return}
+  send({a:'motm',d:{title:$('mmT').value,name:n,team:$('mmTeam').value,stats:$('mmS').value}},'Award');
+};
+
+/* ---------------- persistent layers ---------------- */
+/* Every always-on toggle registers itself here so restoreLayers() can replay it.
+   Reusing each toggle's own build() means a restored layer carries exactly what
+   the button would have sent — no second copy of the payload to drift. */
+var LAYERS=[];
+function toggle(btnId,build){
+  var b=$(btnId), on=false;
+  LAYERS.push({btn:b, build:build});
+  b.onclick=function(){
+    on=!on;
+    b.classList.toggle('on',on);
+    b.querySelector('.st').textContent=on?'ON':'OFF';
+    send(build(on), b.firstChild.textContent.trim()+(on?' on':' off'));
+  };
+  return {set:function(v){on=v}};
+}
+/* The display asks for this the moment it (re)connects — a YoloBox reload used to
+   drop the corner logos, ticker and sponsor bar until the operator noticed and
+   re-toggled them by hand. Staggered so the display is not hit with five signed
+   messages in the same tick. */
+function restoreLayers(){
+  var live=LAYERS.filter(function(l){ return l.btn.classList.contains('on') });
+  live.forEach(function(l,i){
+    setTimeout(function(){ rawSend(l.build(true)) }, 120*i);
+  });
+  if(live.length) flash('Restored '+live.length+' layer'+(live.length===1?'':'s'));
+}
+toggle('tgBug',     function(on){return {a:'bug',      d:{on:on?1:0, team:$('bugTeam').value, spon:$('bugSpon').value}}});
+toggle('tgTitle',   function(on){return {a:'titlebar', d:{on:on?1:0, a:$('tbA').value, b:$('tbB').value, c:$('tbC').value}}});
+toggle('tgSponsor', function(on){return {a:'sponsor',  d:{on:on?1:0}}});
+toggle('tgTicker',  function(on){return {a:'ticker',   d:{on:on?1:0, tag:$('tkTag').value, text:$('tkText').value}}});
+toggle('tgSocial',  function(on){return {a:'social',   d:{on:on?1:0, text:$('socTx').value}}});
+
+/* live-edit the on-screen text while a layer is showing */
+['tbA','tbB','tbC'].forEach(function(id){
+  $(id).addEventListener('change',function(){
+    if($('tgTitle').classList.contains('on'))
+      rawSend({a:'titlebar',d:{on:1,a:$('tbA').value,b:$('tbB').value,c:$('tbC').value}});
+  });
+});
+['tkTag','tkText'].forEach(function(id){
+  $(id).addEventListener('change',function(){
+    if($('tgTicker').classList.contains('on'))
+      rawSend({a:'ticker',d:{on:1,tag:$('tkTag').value,text:$('tkText').value}});
+  });
+});
+$('socTx').addEventListener('change',function(){
+  if($('tgSocial').classList.contains('on')) rawSend({a:'social',d:{on:1,text:$('socTx').value}});
+});
+['bugTeam','bugSpon'].forEach(function(id){
+  $(id).addEventListener('change',function(){
+    if($('tgBug').classList.contains('on'))
+      rawSend({a:'bug',d:{on:1,team:$('bugTeam').value,spon:$('bugSpon').value}});
+  });
+});
+
+$('pingBtn').onclick=function(){ send({a:'burst',k:'four',d:{sub:'CONNECTION TEST'}},'Test sent') };
+
+/* keep iOS from bouncing the whole page */
+document.addEventListener('touchmove',function(e){ if(e.scale&&e.scale!==1) e.preventDefault() },{passive:false});
+})();
+</script>
+</body>
+</html>
