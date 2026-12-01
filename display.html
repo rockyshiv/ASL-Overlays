@@ -690,6 +690,14 @@ body.dbg #fps{display:block}
 #pwLogo{width:45px;object-fit:contain}
 #titlebar .a{min-width:179px;justify-content:center}
 #ticker .tag{min-width:204px}
+/* corner plaques stacked in one cell: the lockup keeps the widest plaque's width while they take turns */
+#bug .presw{display:grid}
+#bug .presw > .pres{grid-area:1/1;opacity:0;transition:opacity .7s ease}
+#bug .presw > .pres.cur{opacity:1}
+/* partner bar pages: same idea, one cell, cross-fade */
+#sponsor{display:grid;place-content:center;place-items:center}
+#sponsor > .pg{grid-area:1/1;display:flex;align-items:center;justify-content:center;gap:34px;opacity:0;transition:opacity .7s ease}
+#sponsor > .pg.cur{opacity:1}
 </style>
 </head>
 <body>
@@ -1559,15 +1567,15 @@ function toggleLayer(id,on,ms){
 function buildBug(d){
   d=d||{};
   var h='<div class="m"><img src="'+LOGOS.asl+'" alt="ASL"></div>';
-  /* The sponsor plaque rides with the ASL mark, so it is on screen for every second
-     of the broadcast. spon: 'auto' = the title sponsor once its logo is in, else the
-     principal sponsor; 'title' / 'principal' force one; '0' = none. */
-  var sp=d.spon||'auto';
-  if(sp==='auto') sp = LOGOS.title ? 'title' : 'principal';
-  if(sp==='title' && LOGOS.title) h+='<div class="pres"><b>Presented by</b>'+
-    '<img src="'+LOGOS.title+'" alt="'+hesc(TITLE_NAME)+'"></div>';
-  else if(sp==='principal') h+='<div class="pres pp"><b>Principal sponsor</b>'+
-    '<img src="'+LOGOS.kalyani+'" alt="Kalyani Motors"></div>';
+  /* The sponsor plaque rides with the ASL mark, so it is on screen for every second of the
+     broadcast. spons: list of 'title' / 'principal' / 'ground' — more than one take turns.
+     The older single spon ('auto' | 'title' | 'principal' | '0') is still understood. */
+  var list = Array.isArray(d.spons) ? d.spons.slice(0,3) : null;
+  if(!list){ var sp=d.spon||'auto'; if(sp==='auto') sp=LOGOS.title?'title':'principal'; list = sp==='0'?[]:[sp] }
+  list = list.filter(function(k){ return CORNER[k] && LOGOS[CORNER[k].logo] });
+  if(list.length) h+='<div class="presw">'+list.map(function(k,i){ var c=CORNER[k];
+      return '<div class="pres'+(c.cls?' '+c.cls:'')+(i===0?' cur':'')+'"><b>'+c.label+'</b>'+
+             '<img src="'+LOGOS[c.logo]+'" alt="'+hesc(c.name)+'"></div>' }).join('')+'</div>';
   if(d.team && TEAMS[d.team]) h+='<div class="m dark"><img src="'+TEAMS[d.team].logo+'" alt=""></div>';
   if(d.aura!=='0') h+='<div class="m sm"><img src="'+LOGOS.aura+'" alt="Auraclusive"></div>';
   $('bug').innerHTML=h;
@@ -1596,8 +1604,31 @@ function layoutBottom(){
      into the animation, and at 175px clear of the bottom it already walks above
      both the ticker and the sponsor bar */
 }
-function buildSponsor(){
-  $('sponsor').innerHTML=
+var CORNER={
+  title:{label:'Presented by', logo:'title', name:TITLE_NAME},
+  principal:{label:'Principal sponsor', logo:'kalyani', name:'Kalyani Motors', cls:'pp'},
+  ground:{label:'Ground partner', logo:'cmr', name:'CMR University', cls:'pp'}
+};
+/* take-turns timer for the corner plaque and the partner bar pages */
+var ROT={};
+function stopRotate(key){ if(ROT[key]){ clearInterval(ROT[key]); ROT[key]=null } }
+function startRotate(key, nodes, secs){
+  stopRotate(key);
+  if(!nodes || nodes.length<2) return;
+  var i=0;
+  ROT[key]=setInterval(function(){
+    nodes[i].classList.remove('cur'); i=(i+1)%nodes.length; nodes[i].classList.add('cur');
+  }, num(secs,12,4,60)*1000);
+}
+function buildSponsor(d){
+  d=d||{};
+  var p2='';
+  if(d.principal && LOGOS.title) p2+='<div class="lbl">Principal sponsor</div><div class="chipw"><img src="'+LOGOS.kalyani+'" alt="Kalyani Motors"></div>';
+  if(d.ground) p2+='<div class="lbl">Ground partner</div><div class="chipw"><img src="'+LOGOS.cmr+'" alt="CMR University"></div>';
+  $('sponsor').innerHTML='<div class="pg cur">'+sponsorMain()+'</div>'+(p2?'<div class="pg">'+p2+'</div>':'');
+}
+function sponsorMain(){
+  return ''+
     /* the bar has room for one headline sponsor: the title sponsor once its logo is
        in, the principal sponsor until then */
     (LOGOS.title ? '<div class="lbl">Presented by</div><div class="chipw"><img src="'+LOGOS.title+'" alt=""></div>'
@@ -1689,9 +1720,11 @@ function handleInner(msg){
     case 'xiOff':  genericHide('xi',460); break;
     case 'drs':    playDRS(d); break;
     case 'drsOff': genericHide('drs',420); break;
-    case 'bug':    if(d.on)buildBug(d); persist.bug=!!d.on; toggleLayer('bug',d.on,520); placeTop(); break;
+    case 'bug':    if(d.on){ buildBug(d); startRotate('bug',$('bug').querySelectorAll('.presw > .pres'),d.every) } else stopRotate('bug');
+                   persist.bug=!!d.on; toggleLayer('bug',d.on,520); placeTop(); break;
     case 'titlebar': if(d.on)setTitlebar(d); persist.titlebar=!!d.on; toggleLayer('titlebar',d.on,520); placeTop(); break;
-    case 'sponsor':  if(d.on)buildSponsor(); persist.sponsor=!!d.on; layoutBottom(); toggleLayer('sponsor',d.on,560); break;
+    case 'sponsor':  if(d.on){ buildSponsor(d); startRotate('sponsor',$('sponsor').querySelectorAll('.pg'),d.every) } else stopRotate('sponsor');
+                     persist.sponsor=!!d.on; layoutBottom(); toggleLayer('sponsor',d.on,560); break;
     case 'ticker':
       if(d.on) setTicker(d.text,d.tag); else stopTicker();
       persist.ticker=!!d.on; layoutBottom(); toggleLayer('ticker',d.on,520); break;
@@ -1702,7 +1735,7 @@ function handleInner(msg){
     case 'ptierOff': stopTour(); hideTier(); break;
     case 'ptour':    playTour(d); break;
     case 'clear':  clearAll(); break;
-    case 'clearAll': clearAll(); stopTicker();
+    case 'clearAll': clearAll(); stopTicker(); stopRotate('bug'); stopRotate('sponsor');
       ['bug','titlebar','sponsor','ticker','social'].forEach(function(k){persist[k]=false;toggleLayer(k,false)});
       layoutBottom();
       break;
